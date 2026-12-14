@@ -793,10 +793,16 @@ class DistributedOptimizer(MixedPrecisionOptimizer):
 
                             # For precision_aware_optimizer, the empty tensors should also be
                             #  initialized with the correct dtype.
-                            tensors = {
-                                "exp_avg": init_shard(self.config.exp_avg_dtype),
-                                "exp_avg_sq": init_shard(self.config.exp_avg_sq_dtype),
-                            }
+                            # Optimizers with non-Adam state (e.g. AdEMAMix) declare their
+                            #  state names, so resuming from a checkpoint finds matching keys.
+                            state_names = getattr(self.optimizer, "state_tensor_names", None)
+                            if state_names is not None:
+                                tensors = {k: init_shard() for k in state_names}
+                            else:
+                                tensors = {
+                                    "exp_avg": init_shard(self.config.exp_avg_dtype),
+                                    "exp_avg_sq": init_shard(self.config.exp_avg_sq_dtype),
+                                }
                             if self.config.use_precision_aware_optimizer_no_fp8_or_ds_fp8:
                                 if self.config.store_param_remainders and self.config.bf16:
                                     tensors["master_param"] = init_shard(torch.int16)

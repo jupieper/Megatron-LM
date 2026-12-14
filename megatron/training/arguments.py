@@ -1472,6 +1472,20 @@ def validate_args(args, defaults={}):
             '--no-load-optim with --skip-train --perform-rl-step skips the optimizer; ' \
             '--rl-offload-optimizer-during-inference is incompatible (no optimizer to offload).'
 
+    # AdEMAMix check
+    if args.optimizer in ('ademamix', 'ademamix_fused'):
+        if args.optimizer == 'ademamix_fused':
+            assert args.adam_beta1 > 0, 'ademamix_fused needs --adam-beta1 > 0 (use ademamix for beta1=0)'
+        assert not args.use_precision_aware_optimizer, \
+            'AdEMAMix: --use-precision-aware-optimizer is Adam-only'
+        assert not args.optimizer_cpu_offload, \
+            'AdEMAMix: --optimizer-cpu-offload would silently fall back to SGD'
+        assert not args.optimizer_cuda_graph, 'AdEMAMix: --optimizer-cuda-graph not supported'
+        if args.use_distributed_optimizer:
+            # the legacy torch-format optimizer checkpoint hardcodes Adam's exp_avg/exp_avg_sq
+            assert args.ckpt_format != 'torch', \
+                'AdEMAMix with --use-distributed-optimizer needs --ckpt-format torch_dist'
+
     # Muon optimizer check
     if 'muon' in args.optimizer:
 
@@ -1670,6 +1684,12 @@ def core_transformer_config_from_args(args, config_class=None):
         kw_args['bias_activation_fusion'] = args.bias_swiglu_fusion
     else:
         kw_args['bias_activation_fusion'] = args.bias_gelu_fusion
+    if args.xielu or args.xielu_fused:
+        assert not (args.xielu and args.xielu_fused), 'choose one of --xielu / --xielu-fused'
+        assert not (args.swiglu or args.squared_relu or args.quick_geglu), \
+            '--xielu/--xielu-fused cannot be combined with another activation flag'
+        kw_args['gated_linear_unit'] = False
+        kw_args['bias_activation_fusion'] = False
     if args.squared_relu:
         assert not args.swiglu
         kw_args['activation_func'] = squared_relu
@@ -2476,8 +2496,18 @@ def _add_training_args(parser):
                        help='use FlashAttention implementation of attention. '
                        'https://arxiv.org/abs/2205.14135')
     group.add_argument('--optimizer', type=str, default='adam',
-                       choices=['adam', 'sgd', 'muon', 'dist_muon', 'lion'],
+                       choices=['adam', 'sgd', 'muon', 'dist_muon', 'lion', 'ademamix', 'ademamix_fused'],
                        help='Optimizer function')
+    group.add_argument('--ademamix-beta3', type=float, default=0.9999,
+                       help='AdEMAMix slow-EMA coefficient beta_3 (beta_1/beta_2/eps come '
+                       'from --adam-beta1/--adam-beta2/--adam-eps). Used by --optimizer ademamix '
+                       '(swiss-ai implementation) and ademamix_fused (Triton implementation).')
+    group.add_argument('--ademamix-alpha', type=float, default=8.0,
+                       help='AdEMAMix weight of the slow EMA in the update.')
+    group.add_argument('--ademamix-beta3-warmup', type=int, default=None,
+                       help='AdEMAMix warmup steps for beta_3 (None = no warmup).')
+    group.add_argument('--ademamix-alpha-warmup', type=int, default=None,
+                       help='AdEMAMix warmup steps for alpha (None = no warmup).')
     group.add_argument('--optimizer-cpu-offload', action='store_true',
                        help='Offload optimizer state to CPU')
     group.add_argument('--optimizer-cuda-graph', action='store_true',

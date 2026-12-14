@@ -423,6 +423,14 @@ class TransformerConfig(ModelParallelConfig):
     bias_activation_fusion: bool = False
     """If True, fuses bias addition and the activation function when possible."""
 
+    xielu: bool = False
+    """Use the trainable xIELU activation, swiss-ai (Apertus) reference implementation, in dense
+    MLPs instead of activation_func. Non-gated (gated_linear_unit=False)."""
+
+    xielu_fused: bool = False
+    """Use the trainable xIELU activation, optimized implementation (custom autograd, fp32 math,
+    saves only the input). Non-gated. Env XIELU_COMPILE=0 runs it uncompiled."""
+
     masked_softmax_fusion: bool = False
     """If True, uses softmax fusion."""
 

@@ -297,6 +297,19 @@ class OptimizerConfig:
     """Second beta coefficient for Lion optimizer (used in momentum EMA update).
     Defaults to 0.98."""
 
+    # AdEMAMix (optimizer='ademamix' reuses adam_beta1, adam_beta2 and adam_eps).
+    ademamix_beta3: float = 0.9999
+    """Slow-EMA coefficient of AdEMAMix."""
+
+    ademamix_alpha: float = 8.0
+    """Weight of the slow EMA in the AdEMAMix update."""
+
+    ademamix_beta3_warmup: Optional[int] = None
+    """Warmup steps for beta3 (None: no warmup)."""
+
+    ademamix_alpha_warmup: Optional[int] = None
+    """Warmup steps for alpha (None: no warmup)."""
+
     #######################
     # Distributed optimizer
     #######################

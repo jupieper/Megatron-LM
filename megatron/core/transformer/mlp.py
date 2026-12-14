@@ -225,6 +225,12 @@ class MLP(MegatronModule):
 
         if self.config.use_te_activation_func and not (submodules.activation_func is None):
             self.activation_func = apply_module(submodules.activation_func(config=self.config))
+        elif self.config.xielu or self.config.xielu_fused:
+            from megatron.core.transformer.xielu import XIELU, XIELUFused
+
+            # a submodule, so each layer owns its alpha_p/alpha_n and DDP/optimizer see them
+            xielu_cls = XIELUFused if self.config.xielu_fused else XIELU
+            self.activation_func = xielu_cls(config=self.config)
         else:
             self.activation_func = self.config.activation_func
 

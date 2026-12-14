@@ -582,6 +582,35 @@ def _get_megatron_optimizer_based_on_param_groups(
                             else:
                                 opt.initialize_state(p)
 
+        elif config.optimizer in ('ademamix', 'ademamix_fused'):
+            from .ademamix import AdEMAMix, AdEMAMixFused
+
+            # 'ademamix': swiss-ai (Apertus) code unchanged; 'ademamix_fused': Triton version
+            ademamix_cls = AdEMAMixFused if config.optimizer == 'ademamix_fused' else AdEMAMix
+            optimizer = ademamix_cls(
+                param_groups,
+                lr=config.lr,
+                betas=(config.adam_beta1, config.adam_beta2, config.ademamix_beta3),
+                alpha=config.ademamix_alpha,
+                beta3_warmup=config.ademamix_beta3_warmup,
+                alpha_warmup=config.ademamix_alpha_warmup,
+                eps=config.adam_eps,
+                weight_decay=config.weight_decay,
+            )
+            # read by DistributedOptimizer when it pre-allocates state before a checkpoint load
+            optimizer.state_tensor_names = (
+                ("exp_avg_fast", "exp_avg_slow", "exp_avg_sq")
+                if config.adam_beta1 != 0.0
+                else ("exp_avg_slow", "exp_avg_sq")
+            )
+
+            def init_state_fn(opt, config=None):
+                for group in opt.param_groups:
+                    for p in group['params']:
+                        if len(opt.state[p]) == 0:
+                            for name in opt.state_tensor_names:
+                                opt.state[p][name] = torch.zeros_like(p.data)
+
         elif config.optimizer == 'lion':
             if not HAVE_EO_V02:
                 raise ImportError(
